@@ -247,6 +247,9 @@ export const UI_TEXT = {
     navLibrary: 'Lesson Library',
     navGuide: 'Learning Guide',
     navSettings: 'Settings',
+    libraryKicker: 'Personal Study Studio',
+    librarySubtitle: (total: number, curricula: number) =>
+      `${total} ${total === 1 ? 'lesson' : 'lessons'} across ${curricula} ${curricula === 1 ? 'curriculum' : 'curricula'}`,
     driveSection: 'Public Drive Library',
     syncDrive: 'Refresh Library',
     syncingDrive: 'Loading lessons...',
@@ -293,9 +296,13 @@ export const UI_TEXT = {
     modeListenRead: 'Listen & Read',
     modeShadowing: 'Shadowing',
     modeDictation: 'Dictation',
-    loadingTranscript: 'Extracting lesson transcript from PDF...',
+    loadingTranscript: 'Loading transcript (.srt / PDF)...',
     noTranscriptForMode:
-      'No readable PDF or text transcript was found in this lesson folder for sentence-by-sentence shadowing.',
+      'No matching .srt subtitle or readable PDF transcript was found for this audio track.',
+    noTranscriptForTrack:
+      'No matching .srt file was found for this audio track yet. Upload a .srt file with the same name as the MP3 or switch to another track.',
+    transcriptSourceLabel: (name: string, type: 'srt' | 'pdf' | 'text', count: number) =>
+      `${type.toUpperCase()} · ${name} · ${count} ${type === 'srt' ? 'cues' : 'sentences'}`,
     shadowingTitle: 'Shadowing Practice',
     shadowingSubtitle:
       'Listen to the native voice and speak along sentence by sentence.',
@@ -315,9 +322,9 @@ export const UI_TEXT = {
     alignHere: 'Start here',
     dictationTitle: 'Dictation Practice',
     dictationSubtitle:
-      'Listen closely to each sentence, type what you hear, and check against the transcript.',
+      'Listen closely to each segment, type what you hear, and check against the transcript.',
     dictationNoPdfNote:
-      'No PDF transcript is available for this lesson, so audio is split into short listening segments.',
+      'No matching .srt or PDF transcript was found for this track, so audio is split into short listening segments.',
     hideTranscript: 'Hide Transcript',
     showTranscript: 'Show Transcript',
     transcriptHiddenHint:
@@ -383,6 +390,9 @@ export const UI_TEXT = {
     navLibrary: 'Lesson Library',
     navGuide: 'Learning Guide',
     navSettings: 'Settings',
+    libraryKicker: 'Không gian học cá nhân',
+    librarySubtitle: (total: number, curricula: number) =>
+      `Tổng ${total} bài học thuộc ${curricula} bộ giáo trình`,
     driveSection: 'Thư viện Google Drive',
     syncDrive: 'Làm mới thư viện',
     syncingDrive: 'Đang tải bài học...',
@@ -429,9 +439,13 @@ export const UI_TEXT = {
     modeListenRead: 'Nghe & Đọc',
     modeShadowing: 'Shadowing',
     modeDictation: 'Dictation',
-    loadingTranscript: 'Đang trích xuất nội dung bài học từ PDF...',
+    loadingTranscript: 'Đang tải transcript (.srt / PDF)...',
     noTranscriptForMode:
-      'Không tìm thấy tài liệu PDF hoặc văn bản đọc được trong bài học này để tách câu Shadowing.',
+      'Không tìm thấy file .srt hoặc tài liệu PDF đọc được cho track audio này.',
+    noTranscriptForTrack:
+      'Track này chưa có file .srt tương ứng. Hãy thêm file .srt cùng tên với file MP3 hoặc chuyển sang track khác.',
+    transcriptSourceLabel: (name: string, type: 'srt' | 'pdf' | 'text', count: number) =>
+      `${type.toUpperCase()} · ${name} · ${count} ${type === 'srt' ? 'đoạn phụ đề' : 'câu'}`,
     shadowingTitle: 'Luyện nói nhại (Shadowing)',
     shadowingSubtitle:
       'Nghe giọng đọc gốc và luyện nói nhại đuổi theo từng câu.',
@@ -451,9 +465,9 @@ export const UI_TEXT = {
     alignHere: 'Bắt đầu từ đây',
     dictationTitle: 'Nghe chép chính tả (Dictation)',
     dictationSubtitle:
-      'Nghe kỹ từng câu, gõ lại nội dung bạn nghe được và đối chiếu với bản gốc.',
+      'Nghe kỹ từng đoạn, gõ lại nội dung bạn nghe được và đối chiếu với bản gốc.',
     dictationNoPdfNote:
-      'Bài học này chưa có file PDF transcript nên audio được chia thành các đoạn ngắn để bạn luyện nghe.',
+      'Track này chưa có file .srt (hoặc PDF) tương ứng nên audio được chia thành các đoạn ngắn để bạn luyện nghe.',
     hideTranscript: 'Ẩn Transcript',
     showTranscript: 'Hiện Transcript',
     transcriptHiddenHint:

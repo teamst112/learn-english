@@ -50,15 +50,15 @@ export function LearningGuideView({
           )}
         </div>
 
-        <ol className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900 overflow-hidden">
+        <ol className="divide-y divide-slate-200/70 dark:divide-slate-800 border border-slate-200/70 dark:border-slate-800 rounded-2xl bg-white/95 dark:bg-slate-900 overflow-hidden">
           {EFFORTLESS_GUIDE_STEPS.map((step) => {
             const isChecked = completedSteps.includes(step.number);
             const content = (
               <div className="flex items-start gap-3 w-full text-left">
                 <div
-                  className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-mono font-semibold tabular-nums transition-colors ${
+                  className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-mono font-semibold tabular-nums transition-colors ${
                     isChecked
-                      ? 'bg-blue-600 text-white'
+                      ? 'bg-gradient-to-br from-emerald-400 to-teal-500 text-white shadow-xs'
                       : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                   }`}
                 >
@@ -128,7 +128,7 @@ export function LearningGuideView({
     <div className="max-w-4xl mx-auto space-y-8">
       {/* Header */}
       <header className="space-y-2">
-        <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 text-balance">
+        <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 text-balance">
           {t.guideHeading}
         </h1>
         <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed max-w-3xl">
@@ -137,8 +137,8 @@ export function LearningGuideView({
       </header>
 
       {/* Core Golden Rule */}
-      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-1.5">
-        <h2 className="font-display text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100">
+      <section className="rounded-2xl border border-indigo-100/80 dark:border-slate-800/90 bg-white/95 dark:bg-slate-900/95 shadow-sm shadow-indigo-950/[0.04] p-5 sm:p-6 space-y-1.5">
+        <h2 className="font-display text-base sm:text-lg font-bold text-indigo-700 dark:text-indigo-400">
           {t.guideCoreRuleTitle}
         </h2>
         <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -149,7 +149,7 @@ export function LearningGuideView({
       {/* Section 1: Suggested Daily Lesson Order */}
       <section className="space-y-3">
         <div className="space-y-1">
-          <h2 className="font-display text-lg sm:text-xl font-semibold text-slate-900 dark:text-slate-100">
+          <h2 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">
             01. {t.guideOrderTitle}
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400">
@@ -157,11 +157,11 @@ export function LearningGuideView({
           </p>
         </div>
 
-        <ol className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900 overflow-hidden">
+        <ol className="divide-y divide-slate-200/70 dark:divide-slate-800 border border-slate-200/70 dark:border-slate-800/90 rounded-2xl bg-white/95 dark:bg-slate-900/95 shadow-sm shadow-indigo-950/[0.03] overflow-hidden">
           {EFFORTLESS_GUIDE_STEPS.map((step) => (
             <li key={step.number} className="px-5 py-4">
               <div className="flex items-start gap-4">
-                <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs font-mono font-semibold tabular-nums">
+                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-xs text-xs font-mono font-semibold tabular-nums">
                   {step.number}
                 </div>
                 <div className="min-w-0 flex-1 space-y-1">
@@ -193,9 +193,9 @@ export function LearningGuideView({
           {MINI_STORY_THREE_THINGS.map((rule) => (
             <div
               key={rule.number}
-              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-2"
+              className="rounded-2xl border border-slate-200/70 dark:border-slate-800/90 bg-white/95 dark:bg-slate-900/95 shadow-sm shadow-indigo-950/[0.03] p-5 space-y-2"
             >
-              <div className="text-xs font-mono font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
+              <div className="text-xs font-mono font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">
                 0{rule.number}
               </div>
               <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug">
@@ -220,7 +220,7 @@ export function LearningGuideView({
           </p>
         </div>
 
-        <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900 overflow-hidden">
+        <div className="divide-y divide-slate-200/70 dark:divide-slate-800 border border-slate-200/70 dark:border-slate-800/90 rounded-2xl bg-white/95 dark:bg-slate-900/95 shadow-sm shadow-indigo-950/[0.03] overflow-hidden">
           {EFFORTLESS_LESSON_COMPONENTS.map((item) => (
             <div key={item.id} className="px-5 py-4 space-y-1">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -256,9 +256,9 @@ export function LearningGuideView({
           {DAILY_SCHEDULE_RULES.map((item, idx) => (
             <div
               key={idx}
-              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-1.5"
+              className="rounded-2xl border border-slate-200/70 dark:border-slate-800/90 bg-white/95 dark:bg-slate-900/95 shadow-sm shadow-indigo-950/[0.03] p-5 space-y-1.5"
             >
-              <div className="text-xs font-mono font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
+              <div className="text-xs font-mono font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">
                 {item.metric[language]}
               </div>
               <h3 className="text-base font-medium text-slate-900 dark:text-slate-100">

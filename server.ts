@@ -490,15 +490,34 @@ async function startServer() {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
+    const viteMiddlewarePromise = import('vite').then(({ createServer }) =>
+      createServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      }).then((vite) => vite.middlewares),
+    );
+    app.use((req, res, next) => {
+      viteMiddlewarePromise
+        .then((middlewares) => middlewares(req, res, next))
+        .catch(next);
     });
-    app.use(vite.middlewares);
   }
 
-  const port = process.env.PORT ? Number(process.env.PORT) : 3000;
+  const cliPortArg = (() => {
+    const idx = process.argv.indexOf('--port');
+    if (idx !== -1 && process.argv[idx + 1]) {
+      const parsed = Number(process.argv[idx + 1]);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+    const eqArg = process.argv.find((a) => a.startsWith('--port='));
+    if (eqArg) {
+      const parsed = Number(eqArg.split('=')[1]);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+    return null;
+  })();
+
+  const port = cliPortArg ?? (process.env.PORT ? Number(process.env.PORT) : 3000);
   app.listen(port, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${port}`);
   });

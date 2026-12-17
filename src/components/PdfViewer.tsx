@@ -29,7 +29,11 @@ export function PdfViewer({
   language,
 }: PdfViewerProps) {
   const t = UI_TEXT[language];
-  const allDocs = [...pdfs, ...texts];
+  const readableTexts = texts.filter((d) => !/\.(srt|vtt)$/i.test(d.name));
+  const allDocs =
+    pdfs.length > 0 || readableTexts.length > 0
+      ? [...pdfs, ...readableTexts]
+      : texts;
 
   const [selectedDocIndex, setSelectedDocIndex] = useState<number>(0);
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
@@ -291,7 +295,7 @@ export function PdfViewer({
 
   if (allDocs.length === 0) {
     return (
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+      <div className="rounded-2xl border border-slate-200/70 dark:border-slate-800/90 bg-white/95 dark:bg-slate-900/95 shadow-sm shadow-indigo-950/[0.03] p-8 text-center text-sm text-slate-500 dark:text-slate-400">
         {t.noPdfInLesson}
       </div>
     );
@@ -300,25 +304,25 @@ export function PdfViewer({
   return (
     <div
       ref={containerRef}
-      className={`flex flex-col border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden ${
+      className={`flex flex-col border border-slate-200/70 dark:border-slate-800/90 bg-white/95 dark:bg-slate-900/95 shadow-sm shadow-indigo-950/[0.04] overflow-hidden ${
         isCssFullscreen
           ? 'fixed inset-0 z-50 rounded-none'
           : isNativeFullscreen
             ? 'h-screen w-screen rounded-none'
-            : 'rounded-xl h-[680px] lg:h-[calc(100vh-11rem)] min-h-[480px]'
+            : 'rounded-2xl h-[680px] lg:h-[calc(100vh-11rem)] min-h-[480px]'
       }`}
     >
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-950/60">
         {/* Document selector or title */}
         <div className="flex items-center gap-2 min-w-0">
-          <FileText className="h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" />
+          <FileText className="h-4 w-4 shrink-0 text-indigo-500 dark:text-indigo-400" />
           {allDocs.length > 1 ? (
             <select
               value={selectedDocIndex}
               onChange={(e) => setSelectedDocIndex(Number(e.target.value))}
               aria-label={t.documents}
-              className="rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-800 dark:text-slate-200 max-w-[220px] truncate"
+              className="rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-medium text-slate-800 dark:text-slate-200 max-w-[220px] truncate"
             >
               {allDocs.map((doc, idx) => (
                 <option key={doc.id} value={idx}>
@@ -345,7 +349,7 @@ export function PdfViewer({
                 onClick={() => goToPage(pageNumber - 1)}
                 disabled={pageNumber <= 1}
                 aria-label="Previous page"
-                className="flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-indigo-200 hover:text-indigo-700 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -369,7 +373,7 @@ export function PdfViewer({
                     else setPageInput(String(pageNumber));
                   }}
                   aria-label={t.page}
-                  className="w-10 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-1.5 py-1 text-center text-xs text-slate-900 dark:text-slate-100"
+                  className="w-10 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-1.5 py-1 text-center text-xs text-slate-900 dark:text-slate-100"
                 />
                 <span>
                   {t.of} {numPages}
@@ -381,7 +385,7 @@ export function PdfViewer({
                 onClick={() => goToPage(pageNumber + 1)}
                 disabled={pageNumber >= numPages}
                 aria-label="Next page"
-                className="flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-indigo-200 hover:text-indigo-700 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
@@ -397,7 +401,7 @@ export function PdfViewer({
                 }
                 title={t.zoomOut}
                 aria-label={t.zoomOut}
-                className="flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-indigo-200 hover:text-indigo-700 dark:hover:bg-slate-800 transition-colors"
               >
                 <ZoomOut className="h-3.5 w-3.5" />
               </button>
@@ -413,7 +417,7 @@ export function PdfViewer({
                 }
                 title={t.zoomIn}
                 aria-label={t.zoomIn}
-                className="flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-indigo-200 hover:text-indigo-700 dark:hover:bg-slate-800 transition-colors"
               >
                 <ZoomIn className="h-3.5 w-3.5" />
               </button>
@@ -421,7 +425,7 @@ export function PdfViewer({
               <button
                 type="button"
                 onClick={handleFitWidth}
-                className="hidden sm:inline-flex h-8 items-center rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                className="hidden sm:inline-flex h-8 items-center rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-indigo-200 hover:text-indigo-700 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
               >
                 {t.fitWidth}
               </button>
@@ -433,7 +437,7 @@ export function PdfViewer({
             onClick={toggleFullscreen}
             title={isFullscreen ? t.exitFullscreen : t.fullscreen}
             aria-label={isFullscreen ? t.exitFullscreen : t.fullscreen}
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-indigo-200 hover:text-indigo-700 dark:hover:bg-slate-800 transition-colors"
           >
             {isFullscreen ? (
               <Minimize2 className="h-3.5 w-3.5" />
@@ -474,7 +478,7 @@ export function PdfViewer({
           !error &&
           activeDoc?.type === 'text' &&
           textContent !== null && (
-            <div className="mx-auto max-w-3xl rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8">
+            <div className="mx-auto max-w-3xl rounded-2xl border border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-6 sm:p-8">
               <pre className="whitespace-pre-wrap font-sans text-sm sm:text-base leading-relaxed text-slate-800 dark:text-slate-200">
                 {textContent}
               </pre>

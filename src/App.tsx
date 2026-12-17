@@ -18,6 +18,7 @@ import {
 } from './utils/driveScanner';
 import { UI_TEXT } from './utils/i18n';
 import { loadSettings, saveSettings } from './utils/storage';
+import { clearTranscriptCache } from './utils/transcriptExtractor';
 
 export default function App() {
   const [settings, setSettings] = useState<StudySettings>(() => loadSettings());
@@ -86,6 +87,7 @@ export default function App() {
   }, [settings.driveFolderInput, loadLibrary]);
 
   const handleRefreshDrive = useCallback(() => {
+    clearTranscriptCache();
     loadLibrary(settings.driveFolderInput, true);
   }, [loadLibrary, settings.driveFolderInput]);
 
@@ -110,7 +112,7 @@ export default function App() {
     route === 'lesson' && !selectedLesson ? 'library' : route;
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#F5F7FF] dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       <Sidebar
         activeRoute={activeRoute}
         onNavigate={(nextRoute) => {
@@ -128,15 +130,25 @@ export default function App() {
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="relative flex-1 min-w-0 flex flex-col overflow-x-clip">
+        {/* Subtle ambient gradient blobs */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 overflow-hidden -z-0 dark:opacity-30"
+        >
+          <div className="absolute -top-32 left-1/4 h-96 w-96 rounded-full bg-indigo-300/20 blur-3xl" />
+          <div className="absolute top-1/3 -right-24 h-80 w-80 rounded-full bg-violet-300/20 blur-3xl" />
+          <div className="absolute -bottom-24 left-1/3 h-80 w-80 rounded-full bg-emerald-200/25 blur-3xl" />
+        </div>
+
         {/* Mobile Header */}
-        <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-4 px-4 py-3 bg-[#0B1426] text-white border-b border-slate-800">
+        <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-4 px-4 py-3 bg-gradient-to-r from-[#0A1024] to-[#151D3F] text-white border-b border-white/10 shadow-sm">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open menu"
-              className="rounded-md p-2 text-slate-300 hover:bg-slate-800 hover:text-white transition-colors"
+              className="rounded-full p-2 text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -146,7 +158,7 @@ export default function App() {
                 setSelectedLessonId(null);
                 setRoute('library');
               }}
-              className="font-display text-sm font-semibold tracking-tight text-white truncate"
+              className="font-display text-sm font-bold tracking-tight text-white truncate"
             >
               {t.brandTitle}
             </button>
@@ -156,7 +168,7 @@ export default function App() {
             type="button"
             onClick={handleRefreshDrive}
             disabled={isScanning}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 px-3 py-1.5 text-xs font-medium text-white whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-full bg-white/12 hover:bg-white/20 disabled:opacity-50 px-3.5 py-1.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${isScanning ? 'animate-spin' : ''}`}
@@ -166,7 +178,7 @@ export default function App() {
         </header>
 
         {/* Main Content Viewport */}
-        <main className="flex-1 p-5 sm:p-8">
+        <main className="relative z-10 flex-1 p-5 sm:p-8 lg:p-10">
           {activeRoute === 'library' && (
             <LibraryView
               collections={collections}

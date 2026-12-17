@@ -271,7 +271,7 @@ export function AudioPlayerPanel({
 
   if (tracks.length === 0) {
     return (
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-sm text-slate-500 dark:text-slate-400">
+      <div className="rounded-2xl border border-slate-200/70 dark:border-slate-800/90 bg-white/95 dark:bg-slate-900/95 shadow-sm shadow-indigo-950/[0.03] p-6 text-sm text-slate-500 dark:text-slate-400">
         {t.noAudioInLesson}
       </div>
     );
@@ -300,11 +300,11 @@ export function AudioPlayerPanel({
       />
 
       {/* Primary Player Unit */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+      <div className="rounded-2xl border border-slate-200/70 dark:border-slate-800/90 bg-white/95 dark:bg-slate-900/95 shadow-sm shadow-indigo-950/[0.04] p-5 space-y-4">
         {activeTrack && (
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="font-medium text-blue-700 dark:text-blue-400">
+              <span className="font-semibold text-indigo-600 dark:text-indigo-400">
                 {activeTrack.categoryLabel}
               </span>
               <span className="font-mono tabular-nums">
@@ -341,7 +341,7 @@ export function AudioPlayerPanel({
             aria-label="Audio progress"
             disabled={!duration}
             style={{
-              background: `linear-gradient(to right, #1d4ed8 ${progressPercent}%, #cbd5e1 ${progressPercent}%)`,
+              background: `linear-gradient(to right, #4f46e5 ${progressPercent}%, #cbd5e1 ${progressPercent}%)`,
             }}
             className="study-slider w-full h-1.5 rounded-full"
           />
@@ -358,7 +358,7 @@ export function AudioPlayerPanel({
             onClick={handlePrevTrack}
             title={t.previousTrack}
             aria-label={t.previousTrack}
-            className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-slate-600 dark:text-slate-300 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-slate-800 transition-colors"
           >
             <SkipBack className="h-4 w-4" />
           </button>
@@ -368,7 +368,7 @@ export function AudioPlayerPanel({
             onClick={() => seekBy(-5)}
             title={t.rewind5}
             aria-label={t.rewind5}
-            className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-slate-600 dark:text-slate-300 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-slate-800 transition-colors"
           >
             <RotateCcw className="h-4 w-4" />
           </button>
@@ -378,7 +378,7 @@ export function AudioPlayerPanel({
             onClick={togglePlayPause}
             disabled={isLoadingTrack}
             aria-label={isPlaying ? t.pause : t.play}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-[#0F172A] hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-500 text-white transition-colors disabled:opacity-60"
+            className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:opacity-95 text-white shadow-md shadow-indigo-500/25 transition-all active:scale-95 disabled:opacity-60"
           >
             {isPlaying ? (
               <Pause className="h-5 w-5" />
@@ -392,7 +392,7 @@ export function AudioPlayerPanel({
             onClick={() => seekBy(5)}
             title={t.forward5}
             aria-label={t.forward5}
-            className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-slate-600 dark:text-slate-300 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-slate-800 transition-colors"
           >
             <RotateCw className="h-4 w-4" />
           </button>
@@ -402,28 +402,28 @@ export function AudioPlayerPanel({
             onClick={handleNextTrack}
             title={t.nextTrack}
             aria-label={t.nextTrack}
-            className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-slate-600 dark:text-slate-300 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-slate-800 transition-colors"
           >
             <SkipForward className="h-4 w-4" />
           </button>
         </div>
 
         {/* Speed, Repeat, Continuous, Volume */}
-        <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+        <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
               role="group"
               aria-label={t.speed}
-              className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800"
+              className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-slate-100 dark:bg-slate-800"
             >
               {SPEEDS.map((spd) => (
                 <button
                   key={spd}
                   type="button"
                   onClick={() => setPlaybackRate(spd)}
-                  className={`px-2 py-1 rounded-md text-xs font-mono font-medium tabular-nums transition-colors ${
+                  className={`px-2.5 py-1 rounded-full text-xs font-mono font-medium tabular-nums transition-all ${
                     playbackRate === spd
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                      ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
@@ -443,9 +443,9 @@ export function AudioPlayerPanel({
                       ? t.repeatOne
                       : t.repeatAll
                 }
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                   repeatMode !== 'off'
-                    ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
+                    ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
                     : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent'
                 }`}
               >
@@ -467,9 +467,9 @@ export function AudioPlayerPanel({
                 type="button"
                 onClick={() => setContinuousPlay((v) => !v)}
                 aria-pressed={continuousPlay}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                   continuousPlay
-                    ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
+                    ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
                     : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent'
                 }`}
               >
@@ -485,7 +485,7 @@ export function AudioPlayerPanel({
               type="button"
               onClick={() => setIsMuted((m) => !m)}
               aria-label={t.volume}
-              className="rounded-md p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              className="rounded-full p-1.5 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-slate-100 hover:bg-indigo-50 dark:hover:bg-slate-800 transition-colors"
             >
               {isMuted || volume === 0 ? (
                 <VolumeX className="h-4 w-4" />
@@ -515,17 +515,17 @@ export function AudioPlayerPanel({
       </div>
 
       {/* Track List */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-          <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+      <div className="rounded-2xl border border-slate-200/70 dark:border-slate-800/90 bg-white/95 dark:bg-slate-900/95 shadow-sm shadow-indigo-950/[0.03] overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+          <h2 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
             {t.audioTracks}
           </h2>
-          <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          <span className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
             {tracks.length}
           </span>
         </div>
 
-        <ul className="divide-y divide-slate-200 dark:divide-slate-800">
+        <ul className="divide-y divide-slate-200/70 dark:divide-slate-800">
           {tracks.map((track, idx) => {
             const isSelected = idx === activeIndex;
             return (
@@ -535,14 +535,14 @@ export function AudioPlayerPanel({
                   onClick={() => selectTrack(idx, true)}
                   className={`w-full px-4 py-3 flex items-start gap-3 text-left transition-colors ${
                     isSelected
-                      ? 'bg-blue-50/70 dark:bg-blue-950/30'
-                      : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                      ? 'bg-indigo-50/75 dark:bg-indigo-950/35'
+                      : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/50'
                   }`}
                 >
                   <span
-                    className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded text-xs font-mono tabular-nums ${
+                    className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-mono tabular-nums ${
                       isSelected
-                        ? 'bg-blue-600 text-white'
+                        ? 'bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-xs'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
                     }`}
                   >
@@ -550,9 +550,9 @@ export function AudioPlayerPanel({
                   </span>
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div
-                      className={`text-xs font-medium ${
+                      className={`text-xs font-semibold ${
                         isSelected
-                          ? 'text-blue-700 dark:text-blue-400'
+                          ? 'text-indigo-600 dark:text-indigo-400'
                           : 'text-slate-500 dark:text-slate-400'
                       }`}
                     >

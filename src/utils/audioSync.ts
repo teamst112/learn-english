@@ -37,11 +37,18 @@ export function buildSyncedSentences(
     )
   ) {
     const offset = options?.introOffset ?? 0;
-    return sentences.map((s) => ({
-      ...s,
-      startTime: Math.max(0, (s.explicitStart ?? 0) + offset),
-      endTime: Math.max(0.2, (s.explicitEnd ?? 0) + offset),
-    }));
+    const safeDur = Number.isFinite(duration) && duration > 0 ? duration : 0;
+    return sentences.map((s) => {
+      const start = Math.max(0, Number(((s.explicitStart ?? 0) + offset).toFixed(3)));
+      const rawEnd = Math.max(start + 0.15, (s.explicitEnd ?? 0) + offset);
+      const end =
+        safeDur > 0 ? Math.min(safeDur, Number(rawEnd.toFixed(3))) : Number(rawEnd.toFixed(3));
+      return {
+        ...s,
+        startTime: start,
+        endTime: Math.max(start + 0.15, end),
+      };
+    });
   }
 
   const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 0;

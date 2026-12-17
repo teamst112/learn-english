@@ -23,38 +23,51 @@ import {
 } from '../utils/dictationDiff';
 import { formatDuration } from '../utils/folderScanner';
 import { UI_TEXT } from '../utils/i18n';
-import type { ExtractedTranscript } from '../utils/transcriptExtractor';
+import {
+  extractTrackTranscript,
+  hasMatchingSubtitle,
+  type ExtractedTranscript,
+} from '../utils/transcriptExtractor';
 
 interface DictationWorkspaceProps {
   lesson: Lesson;
-  transcript: ExtractedTranscript | null;
-  isLoadingTranscript: boolean;
   settings: StudySettings;
 }
 
 const SPEEDS: PlaybackSpeed[] = [0.75, 1, 1.25, 1.5];
 
-function pickDefaultTrackIndex(tracks: AudioTrack[]): number {
+function pickDefaultTrackIndex(lesson: Lesson, tracks: AudioTrack[]): number {
+  const mainWithSrt = tracks.findIndex(
+    (t) => t.category === 'main' && hasMatchingSubtitle(lesson, t),
+  );
+  if (mainWithSrt >= 0) return mainWithSrt;
+
+  const anyWithSrt = tracks.findIndex((t) => hasMatchingSubtitle(lesson, t));
+  if (anyWithSrt >= 0) return anyWithSrt;
+
   const mainIdx = tracks.findIndex((t) => t.category === 'main');
   return mainIdx >= 0 ? mainIdx : 0;
 }
 
 export function DictationWorkspace({
   lesson,
-  transcript,
-  isLoadingTranscript,
   settings,
 }: DictationWorkspaceProps) {
   const t = UI_TEXT[settings.language];
   const tracks = lesson.audios;
 
   const [trackIndex, setTrackIndex] = useState<number>(() =>
-    pickDefaultTrackIndex(tracks),
+    pickDefaultTrackIndex(lesson, tracks),
   );
   const activeTrack = tracks[trackIndex] ?? null;
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const objectUrlRef = useRef<string | null>(null);
+
+  const [transcript, setTranscript] = useState<ExtractedTranscript | null>(
+    null,
+  );
+  const [isLoadingTranscript, setIsLoadingTranscript] = useState(false);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
@@ -78,14 +91,16 @@ export function DictationWorkspace({
 
   // Reset when lesson changes
   useEffect(() => {
-    setTrackIndex(pickDefaultTrackIndex(lesson.audios));
+    setTrackIndex(pickDefaultTrackIndex(lesson, lesson.audios));
     setActiveIdx(0);
     setAnswerText('');
     setComparison(null);
     setIsPlaying(false);
     setCurrentTime(0);
     setDuration(0);
-  }, [lesson.id, lesson.audios]);
+    setTranscript(null);
+    setPauseAnalysis(null);
+  }, [lesson]);
 
   // Load saved offset when track changes
   useEffect(() => {
@@ -93,6 +108,35 @@ export function DictationWorkspace({
       setIntroOffset(loadTrackIntroOffset(lesson.id, activeTrack.id));
     }
   }, [lesson.id, activeTrack]);
+
+  // Load matching .srt (or PDF fallback for main track) per active track
+  useEffect(() => {
+    let cancelled = false;
+    if (!activeTrack) {
+      setTranscript(null);
+      setIsLoadingTranscript(false);
+      return;
+    }
+
+    setIsLoadingTranscript(true);
+    setTranscript(null);
+    setPauseAnalysis(null);
+
+    extractTrackTranscript(lesson, activeTrack)
+      .then((res) => {
+        if (!cancelled) setTranscript(res);
+      })
+      .catch(() => {
+        if (!cancelled) setTranscript(null);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingTranscript(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [lesson, activeTrack]);
 
   // Load audio source
   useEffect(() => {
@@ -141,10 +185,10 @@ export function DictationWorkspace({
     };
   }, []);
 
-  // Analyze track pauses in background
+  // Only analyze acoustic pauses if transcript lacks explicit SRT/VTT timestamps
   useEffect(() => {
     let cancelled = false;
-    if (!activeTrack) {
+    if (!activeTrack || !transcript || transcript.hasExplicitTimestamps) {
       setPauseAnalysis(null);
       return;
     }
@@ -154,7 +198,7 @@ export function DictationWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [activeTrack]);
+  }, [activeTrack, transcript]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -164,7 +208,7 @@ export function DictationWorkspace({
 
   const hasTranscript = Boolean(transcript && transcript.sentences.length > 0);
 
-  // Build segments either from synced transcript sentences or 6s audio chunks if no PDF exists
+  // Build segments either from synced transcript cues or 6s audio chunks if no transcript exists
   const segments = useMemo(() => {
     if (transcript && transcript.sentences.length > 0) {
       return buildSyncedSentences(transcript.sentences, duration, {
@@ -223,7 +267,7 @@ export function DictationWorkspace({
     }
   }, [activeIdx, activeSegment, playSegment]);
 
-  // Stop automatically at the end of the active sentence segment
+  // Stop automatically at the end of the active segment
   useEffect(() => {
     if (!isPlaying || !activeSegment) return;
 
@@ -253,7 +297,7 @@ export function DictationWorkspace({
     setComparison(null);
     const seg = segments[clamped];
     if (seg && audioRef.current) {
-      audioRef.current.currentTime = seg.startTime;
+      audioElSafeSeek(audioRef.current, seg.startTime);
       setCurrentTime(seg.startTime);
     }
   };
@@ -265,23 +309,18 @@ export function DictationWorkspace({
 
   const adjustOffset = (delta: number) => {
     if (!activeTrack) return;
-    const next = Math.max(-15, Math.min(30, Number((introOffset + delta).toFixed(2))));
+    const next = Math.max(
+      -15,
+      Math.min(30, Number((introOffset + delta).toFixed(2))),
+    );
     setIntroOffset(next);
     saveTrackIntroOffset(lesson.id, activeTrack.id, next);
   };
 
   if (tracks.length === 0) {
     return (
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+      <div className="rounded-2xl border border-slate-200/70 dark:border-slate-800/90 bg-white/95 dark:bg-slate-900/95 shadow-sm shadow-indigo-950/[0.03] p-8 text-center text-sm text-slate-500 dark:text-slate-400">
         {t.noAudioInLesson}
-      </div>
-    );
-  }
-
-  if (isLoadingTranscript) {
-    return (
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-        {t.loadingTranscript}
       </div>
     );
   }
@@ -306,16 +345,25 @@ export function DictationWorkspace({
       />
 
       {/* Main Dictation Card */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5">
+      <div className="rounded-2xl border border-slate-200/70 dark:border-slate-800/90 bg-white/95 dark:bg-slate-900/95 shadow-sm shadow-indigo-950/[0.04] p-5 sm:p-6 space-y-5">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-0.5">
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+          <div className="space-y-0.5 min-w-0">
+            <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-100">
               {t.dictationTitle}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {t.dictationSubtitle}
             </p>
+            {transcript && (
+              <p className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                {t.transcriptSourceLabel(
+                  transcript.sourceName,
+                  transcript.sourceType,
+                  transcript.sentences.length,
+                )}
+              </p>
+            )}
           </div>
 
           {tracks.length > 1 && (
@@ -335,298 +383,318 @@ export function DictationWorkspace({
                   setAnswerText('');
                   setComparison(null);
                 }}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-200 max-w-[230px]"
+                className="rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-200 max-w-[260px]"
               >
-                {tracks.map((tr, idx) => (
-                  <option key={tr.id} value={idx}>
-                    {tr.categoryLabel} — {tr.name}
-                  </option>
-                ))}
+                {tracks.map((tr, idx) => {
+                  const hasSrt = hasMatchingSubtitle(lesson, tr);
+                  return (
+                    <option key={tr.id} value={idx}>
+                      {tr.categoryLabel} — {tr.name}
+                      {hasSrt ? ' [SRT]' : ''}
+                    </option>
+                  );
+                })}
               </select>
             </div>
           )}
         </div>
 
-        {!hasTranscript && (
-          <div className="rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300">
-            {t.dictationNoPdfNote}
+        {isLoadingTranscript ? (
+          <div className="rounded-2xl border border-slate-200/70 dark:border-slate-800 bg-indigo-50/40 dark:bg-slate-950/60 p-6 text-center text-sm text-slate-500 dark:text-slate-400">
+            {t.loadingTranscript}
           </div>
-        )}
-
-        {/* Progress Bar */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-            <span>
-              {hasTranscript
-                ? t.sentenceLabel(activeIdx + 1, segments.length)
-                : t.segmentLabel(activeIdx + 1, segments.length)}
-            </span>
-            {activeSegment && (
-              <span>
-                {formatDuration(activeSegment.startTime)} –{' '}
-                {formatDuration(activeSegment.endTime)}
-              </span>
-            )}
-          </div>
-          <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-            <div
-              className="h-full bg-blue-600 transition-all duration-200"
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-        </div>
-
-        {/* Audio Transport Row */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => goToSegment(activeIdx - 1)}
-              disabled={activeIdx === 0}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap"
-            >
-              <ChevronLeft className="h-4 w-4" />
-              <span>{t.prevSentence}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={togglePlayPause}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#0F172A] hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-500 px-4 py-2 text-xs font-medium text-white transition-colors whitespace-nowrap"
-            >
-              {isPlaying ? (
-                <>
-                  <Pause className="h-4 w-4" />
-                  <span>{t.pause}</span>
-                </>
-              ) : (
-                <>
-                  <Play className="h-4 w-4" />
-                  <span>{t.play}</span>
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => playSegment(activeIdx, true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>{t.replaySentence}</span>
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800">
-              {SPEEDS.map((spd) => (
-                <button
-                  key={spd}
-                  type="button"
-                  onClick={() => setPlaybackRate(spd)}
-                  className={`px-2 py-1 rounded-md text-xs font-mono font-medium tabular-nums transition-colors ${
-                    playbackRate === spd
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {spd === 1 ? '1.0x' : `${spd}x`}
-                </button>
-              ))}
-            </div>
-
-            {hasTranscript && (
-              <button
-                type="button"
-                onClick={() => setHideTranscript((h) => !h)}
-                aria-pressed={hideTranscript}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap"
-              >
-                {hideTranscript ? (
-                  <>
-                    <Eye className="h-3.5 w-3.5" />
-                    <span>{t.showTranscript}</span>
-                  </>
-                ) : (
-                  <>
-                    <EyeOff className="h-3.5 w-3.5" />
-                    <span>{t.hideTranscript}</span>
-                  </>
-                )}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Optional Transcript Preview (Hidden by default for listening practice) */}
-        {hasTranscript && activeSegment && (
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-4 py-3 text-sm">
-            {hideTranscript ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {t.transcriptHiddenHint}
-              </p>
-            ) : (
-              <p className="text-slate-800 dark:text-slate-200 leading-relaxed">
-                {activeSegment.text}
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* Answer Input Box */}
-        <div className="space-y-3">
-          <textarea
-            rows={3}
-            value={answerText}
-            onChange={(e) => setAnswerText(e.target.value)}
-            onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                e.preventDefault();
-                handleCheckAnswer();
-              }
-            }}
-            placeholder={t.dictationPlaceholder}
-            className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-4 py-3 text-sm sm:text-base text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 resize-y"
-          />
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              {hasTranscript && (
-                <button
-                  type="button"
-                  onClick={handleCheckAnswer}
-                  disabled={!answerText.trim()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 px-4 py-2 text-xs font-medium text-white transition-colors whitespace-nowrap"
-                >
-                  <Check className="h-4 w-4" />
-                  <span>{t.checkAnswer}</span>
-                </button>
-              )}
-
-              {answerText && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAnswerText('');
-                    setComparison(null);
-                  }}
-                  className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-                >
-                  {t.clearAnswer}
-                </button>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => goToSegment(activeIdx + 1)}
-              disabled={activeIdx >= segments.length - 1}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-40 px-4 py-2 text-xs font-medium text-white transition-colors whitespace-nowrap"
-            >
-              <span>{t.nextSentence}</span>
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Comparison Result */}
-        {comparison && (
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                {t.accuracyLabel(
-                  comparison.correctCount,
-                  comparison.totalExpected,
-                  comparison.accuracyPercent,
-                )}
-              </span>
-
-              <div className="flex flex-wrap items-center gap-3 text-slate-500 dark:text-slate-400">
-                <span className="text-emerald-700 dark:text-emerald-400 font-medium">
-                  ✓ {t.legendCorrect}
-                </span>
-                <span className="text-red-700 dark:text-red-400 font-medium">
-                  ✕ {t.legendWrong}
-                </span>
-                <span className="text-amber-700 dark:text-amber-400 font-medium">
-                  _ {t.legendMissing}
-                </span>
+        ) : (
+          <>
+            {!hasTranscript && (
+              <div className="rounded-2xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+                {t.dictationNoPdfNote}
               </div>
-            </div>
+            )}
 
-            {/* Word-by-word diff */}
-            <div className="flex flex-wrap gap-x-1.5 gap-y-1.5 text-sm sm:text-base leading-relaxed">
-              {comparison.tokens.map((tok, i) => {
-                if (tok.status === 'correct') {
-                  return (
-                    <span
-                      key={i}
-                      className="text-emerald-700 dark:text-emerald-400 font-medium"
-                    >
-                      {tok.text}
-                    </span>
-                  );
-                }
-                if (tok.status === 'wrong') {
-                  return (
-                    <span
-                      key={i}
-                      className="text-red-700 dark:text-red-400 line-through decoration-red-500"
-                    >
-                      {tok.text}
-                    </span>
-                  );
-                }
-                return (
-                  <span
-                    key={i}
-                    className="text-amber-700 dark:text-amber-400 underline decoration-dashed underline-offset-4"
-                  >
-                    {tok.text}
+            {/* Progress Bar */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                <span>
+                  {hasTranscript
+                    ? t.sentenceLabel(activeIdx + 1, segments.length)
+                    : t.segmentLabel(activeIdx + 1, segments.length)}
+                </span>
+                {activeSegment && (
+                  <span>
+                    {formatDuration(activeSegment.startTime)} –{' '}
+                    {formatDuration(activeSegment.endTime)}
                   </span>
-                );
-              })}
-            </div>
-
-            {/* Exact Answer */}
-            <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 space-y-1">
-              <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {t.correctTranscriptLabel}
+                )}
               </div>
-              <p className="text-sm text-slate-900 dark:text-slate-100 leading-relaxed">
-                {comparison.expectedSentence}
-              </p>
+              <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 transition-all duration-200"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
             </div>
-          </div>
-        )}
 
-        {/* Sync Offset Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-          <span className="font-mono tabular-nums">
-            {formatDuration(currentTime)} / {formatDuration(duration)}
-          </span>
-          <div className="flex items-center gap-1.5">
-            <span>{t.syncOffsetLabel}:</span>
-            <button
-              type="button"
-              onClick={() => adjustOffset(-0.5)}
-              className="rounded border border-slate-200 dark:border-slate-700 px-2 py-0.5 font-mono hover:bg-slate-100 dark:hover:bg-slate-800"
-            >
-              -0.5s
-            </button>
-            <span className="font-mono tabular-nums min-w-[44px] text-center text-slate-700 dark:text-slate-300">
-              {introOffset >= 0 ? `+${introOffset}s` : `${introOffset}s`}
-            </span>
-            <button
-              type="button"
-              onClick={() => adjustOffset(0.5)}
-              className="rounded border border-slate-200 dark:border-slate-700 px-2 py-0.5 font-mono hover:bg-slate-100 dark:hover:bg-slate-800"
-            >
-              +0.5s
-            </button>
-          </div>
-        </div>
+            {/* Audio Transport Row */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => goToSegment(activeIdx - 1)}
+                  disabled={activeIdx === 0}
+                  className="inline-flex items-center gap-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-indigo-200 hover:text-indigo-700 dark:hover:bg-slate-700 disabled:opacity-40 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  <span>{t.prevSentence}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={togglePlayPause}
+                  className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:opacity-95 px-5 py-2 text-xs font-semibold text-white shadow-md shadow-indigo-500/25 transition-all active:scale-[0.98] whitespace-nowrap"
+                >
+                  {isPlaying ? (
+                    <>
+                      <Pause className="h-4 w-4" />
+                      <span>{t.pause}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-4 w-4" />
+                      <span>{t.play}</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => playSegment(activeIdx, true)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-indigo-200 hover:text-indigo-700 dark:hover:bg-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>{t.replaySentence}</span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-slate-100 dark:bg-slate-800">
+                  {SPEEDS.map((spd) => (
+                    <button
+                      key={spd}
+                      type="button"
+                      onClick={() => setPlaybackRate(spd)}
+                      className={`px-2.5 py-1 rounded-full text-xs font-mono font-medium tabular-nums transition-all ${
+                        playbackRate === spd
+                          ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {spd === 1 ? '1.0x' : `${spd}x`}
+                    </button>
+                  ))}
+                </div>
+
+                {hasTranscript && (
+                  <button
+                    type="button"
+                    onClick={() => setHideTranscript((h) => !h)}
+                    aria-pressed={hideTranscript}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-indigo-200 hover:text-indigo-700 dark:hover:bg-slate-700 px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap"
+                  >
+                    {hideTranscript ? (
+                      <>
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>{t.showTranscript}</span>
+                      </>
+                    ) : (
+                      <>
+                        <EyeOff className="h-3.5 w-3.5" />
+                        <span>{t.hideTranscript}</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Optional Transcript Preview (Hidden by default for listening practice) */}
+            {hasTranscript && activeSegment && (
+              <div className="rounded-2xl border border-indigo-100/80 dark:border-slate-800 bg-indigo-50/45 dark:bg-slate-950/60 px-4 py-3 text-sm">
+                {hideTranscript ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {t.transcriptHiddenHint}
+                  </p>
+                ) : (
+                  <p className="text-slate-800 dark:text-slate-200 leading-relaxed">
+                    {activeSegment.text}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Answer Input Box */}
+            <div className="space-y-3">
+              <textarea
+                rows={3}
+                value={answerText}
+                onChange={(e) => setAnswerText(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    handleCheckAnswer();
+                  }
+                }}
+                placeholder={t.dictationPlaceholder}
+                className="w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-4 py-3 text-sm sm:text-base text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-y"
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  {hasTranscript && (
+                    <button
+                      type="button"
+                      onClick={handleCheckAnswer}
+                      disabled={!answerText.trim()}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:opacity-95 disabled:opacity-40 px-4 py-2 text-xs font-semibold text-white shadow-md shadow-indigo-500/25 transition-all whitespace-nowrap"
+                    >
+                      <Check className="h-4 w-4" />
+                      <span>{t.checkAnswer}</span>
+                    </button>
+                  )}
+
+                  {answerText && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAnswerText('');
+                        setComparison(null);
+                      }}
+                      className="inline-flex items-center rounded-full border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                    >
+                      {t.clearAnswer}
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => goToSegment(activeIdx + 1)}
+                  disabled={activeIdx >= segments.length - 1}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 disabled:opacity-40 px-4 py-2 text-xs font-semibold text-white transition-colors whitespace-nowrap"
+                >
+                  <span>{t.nextSentence}</span>
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Comparison Result */}
+            {comparison && (
+              <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-950/60 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                    {t.accuracyLabel(
+                      comparison.correctCount,
+                      comparison.totalExpected,
+                      comparison.accuracyPercent,
+                    )}
+                  </span>
+
+                  <div className="flex flex-wrap items-center gap-3 text-slate-500 dark:text-slate-400">
+                    <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                      ✓ {t.legendCorrect}
+                    </span>
+                    <span className="text-red-700 dark:text-red-400 font-medium">
+                      ✕ {t.legendWrong}
+                    </span>
+                    <span className="text-amber-700 dark:text-amber-400 font-medium">
+                      _ {t.legendMissing}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Word-by-word diff */}
+                <div className="flex flex-wrap gap-x-1.5 gap-y-1.5 text-sm sm:text-base leading-relaxed">
+                  {comparison.tokens.map((tok, i) => {
+                    if (tok.status === 'correct') {
+                      return (
+                        <span
+                          key={i}
+                          className="text-emerald-700 dark:text-emerald-400 font-medium"
+                        >
+                          {tok.text}
+                        </span>
+                      );
+                    }
+                    if (tok.status === 'wrong') {
+                      return (
+                        <span
+                          key={i}
+                          className="text-red-700 dark:text-red-400 line-through decoration-red-500"
+                        >
+                          {tok.text}
+                        </span>
+                      );
+                    }
+                    return (
+                      <span
+                        key={i}
+                        className="text-amber-700 dark:text-amber-400 underline decoration-dashed underline-offset-4"
+                      >
+                        {tok.text}
+                      </span>
+                    );
+                  })}
+                </div>
+
+                {/* Exact Answer */}
+                <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 space-y-1">
+                  <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    {t.correctTranscriptLabel}
+                  </div>
+                  <p className="text-sm text-slate-900 dark:text-slate-100 leading-relaxed">
+                    {comparison.expectedSentence}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Sync Offset Footer */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+              <span className="font-mono tabular-nums">
+                {formatDuration(currentTime)} / {formatDuration(duration)}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <span>{t.syncOffsetLabel}:</span>
+                <button
+                  type="button"
+                  onClick={() => adjustOffset(-0.5)}
+                  className="rounded-full border border-slate-200 dark:border-slate-700 px-2.5 py-0.5 font-mono hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-slate-800"
+                >
+                  -0.5s
+                </button>
+                <span className="font-mono tabular-nums min-w-[44px] text-center text-slate-700 dark:text-slate-300">
+                  {introOffset >= 0 ? `+${introOffset}s` : `${introOffset}s`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => adjustOffset(0.5)}
+                  className="rounded-full border border-slate-200 dark:border-slate-700 px-2.5 py-0.5 font-mono hover:bg-indigo-50 hover:text-indigo-700 dark:hover:bg-slate-800"
+                >
+                  +0.5s
+                </button>
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
+}
+
+function audioElSafeSeek(audioEl: HTMLAudioElement, targetSec: number) {
+  try {
+    audioEl.currentTime = targetSec;
+  } catch {
+    // Ignore if metadata not loaded yet
+  }
 }

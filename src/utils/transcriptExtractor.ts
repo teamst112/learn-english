@@ -1,6 +1,7 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import type { DocumentItem, Lesson } from '../types/lesson';
+import type { AudioTrack, DocumentItem, Lesson } from '../types/lesson';
+import { classifyAudioFilename } from './audioClassifier';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -15,6 +16,8 @@ export interface TranscriptSentence {
 
 export interface ExtractedTranscript {
   sourceName: string;
+  sourceType: 'srt' | 'pdf' | 'text';
+  hasExplicitTimestamps: boolean;
   fullText: string;
   sentences: TranscriptSentence[];
 }
@@ -25,6 +28,35 @@ export function clearTranscriptCache(): void {
   transcriptCache.clear();
 }
 
+function stripExtension(filename: string): string {
+  return filename.replace(/\.[^/.]+$/, '').trim();
+}
+
+function normalizeFilenameBase(filename: string): string {
+  return stripExtension(filename)
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizeLooseToken(filename: string): string {
+  return stripExtension(filename)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '');
+}
+
+function cleanSubtitleText(raw: string): string {
+  return raw
+    .replace(/^\uFEFF/, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\{\\[^}]+\}/g, ' ')
+    .replace(/\u00a0/g, ' ')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function cleanPdfSpacing(raw: string): string {
   return raw
     .replace(/\u00a0/g, ' ')
@@ -32,7 +64,8 @@ function cleanPdfSpacing(raw: string): string {
     .replace(/[\u201c\u201d]/g, '"')
     .replace(/\s+/g, ' ')
     .replace(/\s+([.,!?;:])/g, '$1')
-    .replace(/([(\["])\s+/g, '$1')
+    .replace(/\(\s+/g, '(')
+    .replace(/\[\s+/g, '[')
     .replace(/\s+([)\]])/g, '$1')
     .replace(/--\s*/g, ' — ')
     .replace(/\s+—\s+/g, ' — ')
@@ -51,9 +84,7 @@ function stripBoilerplate(text: string, lessonTitle: string): string {
     .trim();
 
   // If the text starts with the exact lesson title followed by spaces (PDF title header)
-  const titleWithoutNum = lessonTitle
-    .replace(/^[_\d.\s-]+/, '')
-    .trim();
+  const titleWithoutNum = lessonTitle.replace(/^[_\d.\s-]+/, '').trim();
   if (titleWithoutNum.length >= 3) {
     const escaped = titleWithoutNum.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const titlePrefixRegex = new RegExp(`^${escaped}\\s+`, 'i');
@@ -75,7 +106,10 @@ export function splitIntoSentences(text: string): TranscriptSentence[] {
 
   // Protect common abbreviations and decimals so we don't split inside them
   const protectedText = text
-    .replace(/\b(Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|e\.g|i\.e|U\.S|U\.K|a\.m|p\.m)\./gi, '$1<DOT>')
+    .replace(
+      /\b(Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|e\.g|i\.e|U\.S|U\.K|a\.m|p\.m)\./gi,
+      '$1<DOT>',
+    )
     .replace(/(\d)\.(\d)/g, '$1<DOT>$2');
 
   // Split at sentence-ending punctuation followed by whitespace and a likely sentence starter
@@ -108,46 +142,121 @@ export function splitIntoSentences(text: string): TranscriptSentence[] {
 function parseSrtTimestamp(ts: string): number | undefined {
   const match = ts
     .trim()
-    .match(/^(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})$/);
+    .match(/^(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{1,3})$/);
   if (!match) return undefined;
-  const [, h, m, s, ms] = match;
+  const [, h = '0', m, s, msRaw] = match;
+  const msPadded = msRaw.padEnd(3, '0');
   return (
-    Number(h) * 3600 + Number(m) * 60 + Number(s) + Number(ms) / 1000
+    Number(h) * 3600 +
+    Number(m) * 60 +
+    Number(s) +
+    Number(msPadded) / 1000
   );
 }
 
-function parseSrtOrVtt(raw: string): TranscriptSentence[] {
-  const blocks = raw
-    .replace(/\r\n/g, '\n')
-    .replace(/^WEBVTT[^\n]*\n+/, '')
-    .split(/\n{2,}/);
+export function parseSrtOrVtt(raw: string): TranscriptSentence[] {
+  const normalized = raw
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/^WEBVTT[^\n]*\n+/, '');
 
+  const lines = normalized.split('\n');
   const sentences: TranscriptSentence[] = [];
-  for (const block of blocks) {
-    const lines = block
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean);
-    if (lines.length === 0) continue;
 
-    const timeLineIdx = lines.findIndex((l) => l.includes('-->'));
-    if (timeLineIdx === -1) continue;
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i].trim();
+    if (!line || /^\d+$/.test(line)) {
+      i++;
+      continue;
+    }
 
-    const [startRaw, endRaw] = lines[timeLineIdx].split('-->');
-    const start = parseSrtTimestamp(startRaw ?? '');
-    const end = parseSrtTimestamp((endRaw ?? '').split(/\s+/)[0] ?? '');
-    const text = cleanPdfSpacing(lines.slice(timeLineIdx + 1).join(' '));
-    if (!text) continue;
+    if (line.includes('-->')) {
+      const [startRaw, endRaw] = line.split('-->');
+      const start = parseSrtTimestamp(startRaw ?? '');
+      const end = parseSrtTimestamp((endRaw ?? '').trim().split(/\s+/)[0] ?? '');
 
-    sentences.push({
-      index: sentences.length,
-      text,
-      charWeight: computeSpeechWeight(text),
-      explicitStart: start,
-      explicitEnd: end,
-    });
+      const cueLines: string[] = [];
+      i++;
+      while (i < lines.length && lines[i].trim() !== '') {
+        // Stop cleanly if a malformed cue omitted the blank separator line
+        if (lines[i].includes('-->')) break;
+        if (
+          /^\d+$/.test(lines[i].trim()) &&
+          i + 1 < lines.length &&
+          lines[i + 1].includes('-->')
+        ) {
+          break;
+        }
+        cueLines.push(lines[i].trim());
+        i++;
+      }
+
+      const text = cleanSubtitleText(cueLines.join(' '));
+      if (text && start !== undefined && end !== undefined) {
+        sentences.push({
+          index: sentences.length,
+          text,
+          charWeight: computeSpeechWeight(text),
+          explicitStart: start,
+          explicitEnd: Math.max(start + 0.15, end),
+        });
+      }
+      continue;
+    }
+
+    i++;
   }
+
   return sentences;
+}
+
+export function findMatchingSubtitleDoc(
+  lesson: Lesson,
+  track?: AudioTrack | null,
+): DocumentItem | null {
+  const subtitleDocs = lesson.texts.filter((d) => /\.(srt|vtt)$/i.test(d.name));
+  if (subtitleDocs.length === 0) return null;
+  if (!track) return subtitleDocs[0];
+
+  // 1. Exact base filename match (e.g. "101a Day of the Dead (main).mp3" <-> "101a Day of the Dead (main).srt")
+  const trackBase = normalizeFilenameBase(track.name);
+  const exactMatch = subtitleDocs.find(
+    (doc) => normalizeFilenameBase(doc.name) === trackBase,
+  );
+  if (exactMatch) return exactMatch;
+
+  // 2. Normalized alphanumeric match (handles "_" vs spaces or minor formatting diffs)
+  const trackLoose = normalizeLooseToken(track.name);
+  const looseMatch = subtitleDocs.find(
+    (doc) => normalizeLooseToken(doc.name) === trackLoose,
+  );
+  if (looseMatch) return looseMatch;
+
+  // 3. Unique category match (e.g. only one (ms) .srt matching (ms) track)
+  const categoryMatches = subtitleDocs.filter(
+    (doc) => classifyAudioFilename(doc.name).category === track.category,
+  );
+  if (categoryMatches.length === 1) {
+    return categoryMatches[0];
+  }
+
+  // 4. If only one .srt exists in the entire lesson and this is the main or sole audio track
+  if (
+    subtitleDocs.length === 1 &&
+    (track.category === 'main' || lesson.audios.length === 1)
+  ) {
+    return subtitleDocs[0];
+  }
+
+  return null;
+}
+
+export function hasMatchingSubtitle(
+  lesson: Lesson,
+  track: AudioTrack | null | undefined,
+): boolean {
+  return findMatchingSubtitleDoc(lesson, track) !== null;
 }
 
 async function readDocumentBuffer(doc: DocumentItem): Promise<ArrayBuffer> {
@@ -176,31 +285,40 @@ async function readDocumentText(doc: DocumentItem): Promise<string> {
   throw new Error('No document source available');
 }
 
-export async function extractLessonTranscript(
+export async function extractTrackTranscript(
   lesson: Lesson,
+  track?: AudioTrack | null,
 ): Promise<ExtractedTranscript | null> {
-  const cacheKey = lesson.id;
+  const subtitleDoc = findMatchingSubtitleDoc(lesson, track);
+  const cacheKey = `${lesson.id}::${track?.id ?? 'default'}::${subtitleDoc?.id ?? 'no-srt'}`;
   const cached = transcriptCache.get(cacheKey);
   if (cached) return cached;
 
   const task = (async (): Promise<ExtractedTranscript | null> => {
-    // 1. Prefer .srt/.vtt/.txt transcript if one exists in the lesson folder
-    const subtitleDoc = lesson.texts.find((d) =>
-      /\.(srt|vtt)$/i.test(d.name),
-    );
+    // 1. Prefer matching .srt / .vtt subtitle file for this specific audio track
     if (subtitleDoc) {
       const raw = await readDocumentText(subtitleDoc);
       const sentences = parseSrtOrVtt(raw);
       if (sentences.length > 0) {
         return {
           sourceName: subtitleDoc.name,
+          sourceType: 'srt',
+          hasExplicitTimestamps: true,
           fullText: sentences.map((s) => s.text).join(' '),
           sentences,
         };
       }
     }
 
-    // 2. Try PDF document (primary Effortless English lesson text)
+    // Only fall back to the lesson PDF/plain-text article for Main Audio (or single-audio lessons)
+    // so we don't mistakenly show the Main Story PDF for Vocabulary or Mini-Story tracks.
+    const canFallbackToLessonArticle =
+      !track || track.category === 'main' || lesson.audios.length === 1;
+    if (!canFallbackToLessonArticle) {
+      return null;
+    }
+
+    // 2. Fallback to PDF document
     if (lesson.pdfs.length > 0) {
       const pdfItem = lesson.pdfs[0];
       const buffer = await readDocumentBuffer(pdfItem);
@@ -229,6 +347,8 @@ export async function extractLessonTranscript(
         if (sentences.length > 0) {
           return {
             sourceName: pdfItem.name,
+            sourceType: 'pdf',
+            hasExplicitTimestamps: false,
             fullText: stripped,
             sentences,
           };
@@ -239,14 +359,18 @@ export async function extractLessonTranscript(
     }
 
     // 3. Fallback to plain .txt/.md if present
-    if (lesson.texts.length > 0) {
-      const textDoc = lesson.texts[0];
-      const raw = await readDocumentText(textDoc);
+    const plainTextDoc = lesson.texts.find(
+      (d) => !/\.(srt|vtt)$/i.test(d.name),
+    );
+    if (plainTextDoc) {
+      const raw = await readDocumentText(plainTextDoc);
       const cleaned = stripBoilerplate(cleanPdfSpacing(raw), lesson.title);
       const sentences = splitIntoSentences(cleaned);
       if (sentences.length > 0) {
         return {
-          sourceName: textDoc.name,
+          sourceName: plainTextDoc.name,
+          sourceType: 'text',
+          hasExplicitTimestamps: false,
           fullText: cleaned,
           sentences,
         };
@@ -254,8 +378,19 @@ export async function extractLessonTranscript(
     }
 
     return null;
-  })();
+  })().catch((err) => {
+    transcriptCache.delete(cacheKey);
+    throw err;
+  });
 
   transcriptCache.set(cacheKey, task);
   return task;
+}
+
+export async function extractLessonTranscript(
+  lesson: Lesson,
+): Promise<ExtractedTranscript | null> {
+  const mainTrack =
+    lesson.audios.find((a) => a.category === 'main') ?? lesson.audios[0] ?? null;
+  return extractTrackTranscript(lesson, mainTrack);
 }

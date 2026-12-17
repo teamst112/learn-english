@@ -9,10 +9,6 @@ import {
 } from 'lucide-react';
 import type { Lesson, StudySettings } from '../types/lesson';
 import { UI_TEXT } from '../utils/i18n';
-import {
-  extractLessonTranscript,
-  type ExtractedTranscript,
-} from '../utils/transcriptExtractor';
 import { AudioPlayerPanel } from './AudioPlayerPanel';
 import { DictationWorkspace } from './DictationWorkspace';
 import { LearningGuideView } from './LearningGuideView';
@@ -62,38 +58,11 @@ export function LessonDetailView({
   const [completedSteps, setCompletedSteps] = useState<number[]>(() =>
     loadLessonSteps(lesson.id),
   );
-  const [transcript, setTranscript] = useState<ExtractedTranscript | null>(
-    null,
-  );
-  const [isLoadingTranscript, setIsLoadingTranscript] = useState<boolean>(false);
 
   useEffect(() => {
     setCompletedSteps(loadLessonSteps(lesson.id));
-    setTranscript(null);
     setStudyMode('listen');
   }, [lesson.id]);
-
-  // Extract PDF/text transcript when user switches to Shadowing or Dictation
-  useEffect(() => {
-    if (studyMode === 'listen') return;
-    let cancelled = false;
-    setIsLoadingTranscript(true);
-
-    extractLessonTranscript(lesson)
-      .then((res) => {
-        if (!cancelled) setTranscript(res);
-      })
-      .catch(() => {
-        if (!cancelled) setTranscript(null);
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoadingTranscript(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [lesson, studyMode]);
 
   const toggleStep = (stepNumber: number) => {
     setCompletedSteps((prev) => {
@@ -113,19 +82,19 @@ export function LessonDetailView({
   return (
     <div className="max-w-[1440px] mx-auto space-y-5">
       {/* Lesson Top Bar */}
-      <div className="flex flex-col gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex flex-col gap-4 pb-4 border-b border-indigo-100/80 dark:border-slate-800">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1 min-w-0">
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 transition-colors"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>{t.backToLibrary}</span>
             </button>
 
-            <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 truncate">
+            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
               {lesson.title}
             </h1>
 
@@ -147,17 +116,17 @@ export function LessonDetailView({
             <div
               role="tablist"
               aria-label="Study mode"
-              className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800"
+              className="inline-flex items-center gap-1 p-1 rounded-full bg-white/90 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-xs"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={studyMode === 'listen'}
                 onClick={() => setStudyMode('listen')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap ${
                   studyMode === 'listen'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-500/25'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-slate-200'
                 }`}
               >
                 <Headphones className="h-3.5 w-3.5" />
@@ -169,10 +138,10 @@ export function LessonDetailView({
                 role="tab"
                 aria-selected={studyMode === 'shadowing'}
                 onClick={() => setStudyMode('shadowing')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap ${
                   studyMode === 'shadowing'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-500/25'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-slate-200'
                 }`}
               >
                 <Mic className="h-3.5 w-3.5" />
@@ -184,10 +153,10 @@ export function LessonDetailView({
                 role="tab"
                 aria-selected={studyMode === 'dictation'}
                 onClick={() => setStudyMode('dictation')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap ${
                   studyMode === 'dictation'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-500/25'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-slate-200'
                 }`}
               >
                 <Keyboard className="h-3.5 w-3.5" />
@@ -199,10 +168,10 @@ export function LessonDetailView({
               type="button"
               onClick={() => setShowGuide((v) => !v)}
               aria-expanded={showGuide}
-              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
                 showGuide
-                  ? 'bg-[#0F172A] text-white dark:bg-blue-600'
-                  : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/25'
+                  : 'border border-slate-200/80 dark:border-slate-700 bg-white/95 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-indigo-300 hover:text-indigo-700 dark:hover:bg-slate-800 shadow-xs'
               }`}
             >
               <Compass className="h-4 w-4" />
@@ -238,27 +207,17 @@ export function LessonDetailView({
           )}
 
           {studyMode === 'shadowing' && (
-            <ShadowingWorkspace
-              lesson={lesson}
-              transcript={transcript}
-              isLoadingTranscript={isLoadingTranscript}
-              settings={settings}
-            />
+            <ShadowingWorkspace lesson={lesson} settings={settings} />
           )}
 
           {studyMode === 'dictation' && (
-            <DictationWorkspace
-              lesson={lesson}
-              transcript={transcript}
-              isLoadingTranscript={isLoadingTranscript}
-              settings={settings}
-            />
+            <DictationWorkspace lesson={lesson} settings={settings} />
           )}
         </div>
 
         {/* Optional Side-by-Side Learning Guide */}
         {showGuide && (
-          <aside className="lg:col-span-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+          <aside className="lg:col-span-3 rounded-2xl border border-slate-200/70 dark:border-slate-800/90 bg-white/95 dark:bg-slate-900/95 shadow-sm shadow-indigo-950/[0.03] p-4 space-y-3">
             <div className="flex items-center justify-between lg:hidden">
               <span className="text-xs font-medium text-slate-500">
                 {t.toggleGuide}
